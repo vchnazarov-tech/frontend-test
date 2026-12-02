@@ -13,17 +13,25 @@
   const removeLink = linkEditor.querySelector('[data-link-action="remove"]');
   const comments = form.closest('.comments');
   const quoteToolbar = comments.querySelector('.comment-quote-toolbar');
+  const replyPanel = document.getElementById('comment-reply');
+  const replyField = replyPanel.querySelector('.comments-form__input');
   const spoilerParticles = new WeakMap();
   const draftParticles = window.mountCommentSpoilerParticles?.(input, { draft: true });
   const inlineFormats = { B: 'strong', STRONG: 'strong', I: 'em', EM: 'em' };
   const packs = window.dtfReactionPacks.map((pack) => ({ ...pack, locked: false }));
   const reactions = new Map(packs.flatMap((pack) => pack.items.map((reaction) => [reaction.id, reaction])));
   const reactionSelector = 'img[data-reaction-id]';
+  const paragraphSelector = 'p, div, blockquote';
+  const inlineFormatSelector = 'b, strong, i, em, a[href], [data-spoiler], span[style]';
   const selectionKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+  const selectionToolbarDelay = 250;
   const formattingShortcuts = { b: 'bold', i: 'italic', k: 'link' };
   let savedRange = null;
   let insertedQuoteRange = null;
+  let replyTrigger = null;
+  let selectedComment = null;
   let selectedCommentText = '';
+  let selectionToolbarTimer = null;
   let selectingWithPointer = false;
   let selectingWithKeyboard = false;
   let nextSpoilerId = 0;
@@ -126,7 +134,7 @@
   function syncFormatting({ focusFirst = false } = {}) {
     const active = document.activeElement;
     const range = getFormattingRange();
-    if (selectingWithPointer || !rangeIsInEditor(range) || !hasSelectionContent(range)) {
+    if (selectingWithPointer || selectingWithKeyboard || !rangeIsInEditor(range) || !hasSelectionContent(range)) {
       formatting.hidden = true;
       return;
     }
@@ -145,7 +153,7 @@
       formatting.querySelector('[data-format="quote"]').setAttribute('aria-pressed', Boolean(getSelectionFormat(range, 'blockquote')));
       const spoiled = pieces.length > 0 && pieces.every(({ node }) => closestFormat(node, '[data-spoiler]'));
       formatting.querySelector('[data-format="spoiler"]').setAttribute('aria-pressed', Boolean(spoiled));
-      if (!selectingWithKeyboard && (opening || focusFirst)) {
+      if (opening || focusFirst) {
         rememberSelection();
         focusFormattingButton(getVisibleFormattingButtons()[0]);
       }
@@ -154,25 +162,48 @@
 
   function syncCommentQuote() {
     const selection = window.getSelection();
-    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-    const node = range?.commonAncestorContainer;
+    let range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const node = range?.startContainer;
     const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
     const source = element?.closest('.comment .comment-text');
     const canQuote = !selectingWithPointer && source && comments.contains(source) && !range.collapsed;
     selectedCommentText = canQuote ? selection.toString().trim() : '';
+    if (selectedCommentText && !source.contains(range.endContainer)) {
+      // A triple click can include the whitespace after the comment text.
+      const textRange = range.cloneRange();
+      textRange.setEnd(source, source.childNodes.length);
+      if (textRange.toString().trim() !== range.toString().trim()) selectedCommentText = '';
+      range = textRange;
+    }
+    selectedComment = selectedCommentText ? source.closest('.comment') : null;
     if (selectedCommentText) positionSelectionToolbar(quoteToolbar, range, source);
     else quoteToolbar.hidden = true;
   }
 
   function syncSelectionToolbars() {
-    syncFormatting();
-    syncCommentQuote();
+    if (selectionToolbarTimer === null || !formatting.hidden) syncFormatting();
+    if (selectedComment) syncCommentQuote();
+  }
+
+  function scheduleSelectionToolbars({ focusFirst = false } = {}) {
+    window.clearTimeout(selectionToolbarTimer);
+    selectionToolbarTimer = null;
+    selectedComment = null;
+    quoteToolbar.hidden = true;
+    if (!formatting.hidden) syncFormatting();
+    if (selectingWithPointer || selectingWithKeyboard || window.getSelection()?.isCollapsed !== false) return;
+
+    selectionToolbarTimer = window.setTimeout(() => {
+      selectionToolbarTimer = null;
+      syncFormatting({ focusFirst });
+      syncCommentQuote();
+    }, selectionToolbarDelay);
   }
 
   function finishPointerSelection() {
     if (!selectingWithPointer) return;
     selectingWithPointer = false;
-    syncSelectionToolbars();
+    scheduleSelectionToolbars();
   }
 
   function restoreSelection(range) {
@@ -273,6 +304,66 @@
     }
   }
 
+  function getParagraphEdges(caret) {
+    const block = closestFormat(caret.startContainer, paragraphSelector);
+    if (block !== input && !block.matches('blockquote')) return { first: block, last: block };
+
+    // The editor can store an unwrapped paragraph among block siblings.
+    let node = caret.startContainer;
+    if (node === block) {
+      node = block.childNodes[caret.startOffset];
+      if (!node || node.matches?.(paragraphSelector)) node = block.childNodes[caret.startOffset - 1];
+      if (!node || node.matches?.(paragraphSelector)) return null;
+    } else {
+      while (node.parentNode !== block) node = node.parentNode;
+    }
+
+    let first = node;
+    let last = node;
+    while (first.previousSibling && !first.previousSibling.matches?.(paragraphSelector)) first = first.previousSibling;
+    while (last.nextSibling && !last.nextSibling.matches?.(paragraphSelector)) last = last.nextSibling;
+    return { first, last };
+  }
+
+  function insertUnformattedParagraph() {
+    const caret = getEditorRange();
+    if (!caret?.collapsed) return false;
+    const edges = getParagraphEdges(caret);
+    if (!edges) return false;
+    const { first, last } = edges;
+
+    const before = caret.cloneRange();
+    const after = caret.cloneRange();
+    if (first.matches?.(paragraphSelector)) {
+      before.setStart(first, 0);
+      after.setEnd(last, last.childNodes.length);
+    } else {
+      before.setStartBefore(first);
+      after.setEndAfter(last);
+    }
+    const leading = before.cloneContents();
+    const trailing = after.cloneContents();
+    const atStart = !leading.textContent && !leading.querySelector(reactionSelector);
+    const atEnd = !trailing.textContent && !trailing.querySelector(reactionSelector);
+    if (atStart === atEnd || !(atStart ? trailing : leading).querySelector(inlineFormatSelector)) return false;
+
+    const paragraph = document.createElement('p');
+    paragraph.append(document.createElement('br'));
+    if (atStart) first.before(paragraph);
+    else last.after(paragraph);
+    focusParagraph(paragraph, caret);
+    return true;
+  }
+
+  function focusParagraph(paragraph, range) {
+    range.setStart(paragraph, 0);
+    range.collapse(true);
+    restoreSelection(range);
+    rememberSelection();
+    syncDraft();
+    syncFormatting();
+  }
+
   function insertQuoteParagraph() {
     const range = getEditorRange();
     const quote = range && closestFormat(range.commonAncestorContainer, 'blockquote');
@@ -312,12 +403,7 @@
     }
 
     if (!next.textContent && !next.querySelector('br, img')) next.append(document.createElement('br'));
-    range.setStart(next, 0);
-    range.collapse(true);
-    restoreSelection(range);
-    rememberSelection();
-    syncDraft();
-    syncFormatting();
+    focusParagraph(next, range);
     return true;
   }
 
@@ -490,32 +576,42 @@
     draftParticles?.refresh();
   }
 
-  function removeEmptyQuoteReply() {
-    const line = input.lastChild;
-    if (line?.nodeType === Node.ELEMENT_NODE && line.hasAttribute('data-quote-reply') &&
-        !line.textContent.trim() && !line.querySelector(reactionSelector)) line.remove();
+  function openReply(comment) {
+    if (replyPanel.hidden || replyPanel.parentElement !== comment) {
+      replyTrigger?.setAttribute('aria-expanded', 'false');
+      replyTrigger = comment.querySelector('.comment-footer__reply');
+      replyTrigger?.setAttribute('aria-expanded', 'true');
+      replyField.replaceChildren();
+      replyField.setAttribute('data-empty', '');
+      comment.append(replyPanel);
+      replyPanel.hidden = false;
+    }
+    replyField.focus({ preventScroll: true });
   }
 
   function insertCommentQuote() {
-    if (quoteToolbar.hidden || !selectedCommentText) return;
+    if (quoteToolbar.hidden || !selectedComment) return;
     const quote = document.createElement('blockquote');
     quote.textContent = selectedCommentText;
     const reply = document.createElement('p');
     reply.setAttribute('data-quote-reply', '');
     reply.append(document.createElement('br'));
 
-    if (submit.disabled) input.replaceChildren();
-    else removeEmptyQuoteReply();
-    input.append(quote, reply);
+    openReply(selectedComment);
+    const lastLine = replyField.lastElementChild;
+    if (!replyField.textContent.trim()) replyField.replaceChildren();
+    else if (lastLine?.hasAttribute('data-quote-reply') && !lastLine.textContent.trim()) lastLine.remove();
+    replyField.append(quote, reply);
+    replyField.removeAttribute('data-empty');
+
     const range = document.createRange();
     range.selectNodeContents(reply);
     range.collapse(true);
-    insertedQuoteRange = null;
-    restoreSelection(range);
-    rememberSelection();
-    status.textContent = 'Цитата добавлена';
-    syncDraft();
-    syncSelectionToolbars();
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    quoteToolbar.hidden = true;
+    replyPanel.scrollIntoView({ block: 'nearest' });
     reply.scrollIntoView({ block: 'nearest' });
   }
 
@@ -603,23 +699,23 @@
     if (insertedQuoteRange && getEditorRange() !== insertedQuoteRange) insertedQuoteRange = null;
     rememberSelection();
     syncDraftSpoilerEditing();
-    syncSelectionToolbars();
+    scheduleSelectionToolbars();
   });
   input.addEventListener('pointerdown', () => {
     selectingWithPointer = true;
-    formatting.hidden = true;
+    scheduleSelectionToolbars();
   });
   comments.addEventListener('pointerdown', (event) => {
     if (!event.target.closest('.comment .comment-text')) return;
     selectingWithPointer = true;
-    quoteToolbar.hidden = true;
+    scheduleSelectionToolbars();
   });
   document.addEventListener('pointerup', finishPointerSelection);
   document.addEventListener('pointercancel', finishPointerSelection);
   document.addEventListener('keyup', (event) => {
     if (event.key !== 'Shift' || !selectingWithKeyboard) return;
     selectingWithKeyboard = false;
-    syncFormatting({ focusFirst: true });
+    scheduleSelectionToolbars({ focusFirst: true });
   });
   input.addEventListener('blur', (event) => {
     if (formatting.contains(event.relatedTarget)) return;
@@ -694,14 +790,32 @@
     event.preventDefault();
     finishLinkEdit(event.key === 'Enter' ? 'apply' : 'back');
   });
-  input.addEventListener('paste', (event) => {
-    event.preventDefault();
-    const text = event.clipboardData?.getData('text/plain');
-    if (text) document.execCommand('insertText', false, text);
-  });
-  input.addEventListener('drop', (event) => event.preventDefault());
+  for (const editor of [input, replyField]) {
+    editor.addEventListener('paste', (event) => {
+      event.preventDefault();
+      const text = event.clipboardData?.getData('text/plain');
+      if (text) document.execCommand('insertText', false, text);
+    });
+    editor.addEventListener('drop', (event) => event.preventDefault());
+    editor.addEventListener('focus', () => document.execCommand('defaultParagraphSeparator', false, 'p'));
+  }
   comments.addEventListener('click', revealSpoiler);
   comments.addEventListener('keydown', revealSpoiler);
+  comments.addEventListener('click', (event) => {
+    const trigger = event.target.closest('.comment-footer__reply');
+    if (!trigger) return;
+    openReply(trigger.closest('.comment'));
+    replyPanel.scrollIntoView({ block: 'nearest' });
+  });
+  replyPanel.querySelector('.comment-reply__cancel').addEventListener('click', () => {
+    replyPanel.hidden = true;
+    replyTrigger?.setAttribute('aria-expanded', 'false');
+    (replyTrigger || input).focus({ preventScroll: true });
+    replyTrigger = null;
+  });
+  replyField.addEventListener('input', () => {
+    replyField.toggleAttribute('data-empty', !replyField.textContent.trim());
+  });
   input.addEventListener('input', () => {
     insertedQuoteRange = null;
     status.textContent = '';
@@ -711,7 +825,6 @@
   submitOnEnter.closest('[role="radiogroup"]').addEventListener('change', () => {
     submit.setAttribute('aria-keyshortcuts', submitOnEnter.checked ? 'Enter' : 'Control+Enter Meta+Enter');
   });
-  input.addEventListener('focus', () => document.execCommand('defaultParagraphSeparator', false, 'p'));
   input.addEventListener('keydown', (event) => {
     if (event.isComposing || event.altKey) return;
     if (event.shiftKey && selectionKeys.has(event.key)) selectingWithKeyboard = true;
@@ -726,7 +839,7 @@
     if (shouldPublish) {
       event.preventDefault();
       if (!submit.disabled) form.requestSubmit(submit);
-    } else if (insertQuoteParagraph()) {
+    } else if (insertUnformattedParagraph() || insertQuoteParagraph()) {
       event.preventDefault();
     } else if (modified) {
       event.preventDefault();
@@ -738,7 +851,6 @@
     event.preventDefault();
     if (submit.disabled) return;
 
-    removeEmptyQuoteReply();
     const comment = template.content.firstElementChild.cloneNode(true);
     const content = comment.querySelector('.comment-text');
     copyDraft(input, content);
