@@ -1,0 +1,45 @@
+.search-ai-flow-answer-button:focus-visible {
+  outline: 2px solid var(--theme-color-signal-active-default);
+  outline-offset: 2px;
+}
+
+.search-ai-flow-answer:not([hidden]) {
+  animation: search-ai-flow-appear 220ms cubic-bezier(.23, 1, .32, 1);
+}
+
+@keyframes search-ai-flow-appear {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.search-ai-flow-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.search-ai-flow-answer-button:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 6px;
+  border-radius: 999px;
+  background: var(--theme-color-field-background-default);
+  color: var(--theme-color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (max-width: 639px) {
+  .search-ai-flow-tabs { padding-inline: 12px; }
+  .search-ai-flow-tabs > .tabs { min-width: 0; overflow-x: auto; }
+  .search-ai-flow-tabs .tabs__tab { flex: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-ai-flow-answer:not([hidden]) { animation: none; }
+}
