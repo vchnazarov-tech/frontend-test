@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Мобильный прототип</title>
   <style>
     body {
@@ -21,6 +21,7 @@
       --comments-header-height: 100px;
       --comments-nav-height: 44px;
       grid-column: 2;
+      grid-row: 1;
       position: relative;
       width: 360px;
       height: 800px;
@@ -454,6 +455,7 @@
 
     .variant-switch {
       grid-column: 3;
+      grid-row: 1;
       justify-self: start;
       display: flex;
       flex-direction: column;
@@ -479,9 +481,89 @@
       background: #e8f0fd;
       color: #094eb5;
     }
+
+    @media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
+      body {
+        box-sizing: border-box;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        align-items: stretch;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+          env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+      }
+
+      .mobile-prototype {
+        --comments-header-height: calc(100cqw * 100 / 360);
+        --keyboard-height: min(calc(100cqw * 660 / 720), 48cqh);
+        grid-area: 2 / 1;
+        justify-self: center;
+        width: min(100%, 480px);
+        height: 100%;
+        container-type: size;
+      }
+
+      .comments-image {
+        height: calc(100cqw * 614 / 360 - var(--comments-header-height));
+      }
+
+      .keyboard {
+        background: #e9eaee;
+      }
+
+      .keyboard img {
+        width: auto;
+        height: var(--keyboard-height);
+        margin-inline: auto;
+      }
+
+      .comment-box {
+        max-height: max(
+          calc(48px + var(--comment-footer-height) + 2 * var(--comment-block-padding)),
+          calc(100cqh - var(--comments-header-height) - var(--keyboard-height) - 2 * var(--composer-block-padding))
+        );
+      }
+
+      .comment-input:not(.inline-wrap-measure) {
+        overflow-y: auto;
+      }
+
+      .variant-switch {
+        grid-area: 1 / 1;
+        justify-self: center;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        box-sizing: border-box;
+        width: min(100%, 480px);
+        margin: 0;
+        border-radius: 0;
+      }
+
+      .variant-switch button {
+        min-height: 44px;
+        padding: 4px 2px;
+        font-size: 13px;
+        touch-action: manipulation;
+      }
+    }
+
+    @media (orientation: landscape) and (max-height: 500px) {
+      .mobile-prototype {
+        --keyboard-height: min(calc(100cqw * 660 / 720), 25cqh);
+        width: min(100%, 360px);
+      }
+    }
   </style>
 </head>
 <body>
+  <div class="variant-switch" role="group" aria-label="Вариант поля комментария">
+    <button type="button" data-variant="1" data-layout="quick" aria-pressed="true">Вариант 1</button>
+    <button type="button" data-variant="2" data-layout="compact" aria-pressed="false">Вариант 2</button>
+    <button type="button" data-variant="3" data-layout="quick" data-stack-actions aria-pressed="false">Вариант 3</button>
+    <button type="button" data-variant="4" data-layout="compact" data-stack-actions aria-pressed="false">Вариант 4</button>
+  </div>
   <main class="mobile-prototype" aria-label="Мобильный прототип экрана комментариев">
     <div class="comments-header" aria-hidden="true"></div>
     <div class="comments-feed" role="region" aria-label="Лента комментариев" tabindex="0">
@@ -536,13 +618,8 @@
       </button>
     </div>
   </main>
-  <div class="variant-switch" role="group" aria-label="Вариант поля комментария">
-    <button type="button" data-variant="1" data-layout="quick" aria-pressed="true">Вариант 1</button>
-    <button type="button" data-variant="2" data-layout="compact" aria-pressed="false">Вариант 2</button>
-    <button type="button" data-variant="3" data-layout="quick" data-stack-actions aria-pressed="false">Вариант 3</button>
-    <button type="button" data-variant="4" data-layout="compact" data-stack-actions aria-pressed="false">Вариант 4</button>
-  </div>
   <script>
+    const prototypeScreen = document.querySelector('.mobile-prototype');
     const commentsFeed = document.querySelector('.comments-feed');
     const inputLayer = document.querySelector('.input-layer');
     const composer = document.querySelector('.composer');
@@ -604,16 +681,14 @@
       composer.classList.toggle('is-at-limit', textHeight >= maxInputHeight);
       const isScrollable = textHeight > maxInputHeight;
       commentInput.classList.toggle('is-scrollable', isScrollable);
-      if (isScrollable) commentInput.scrollTop = scrollTop;
+      commentInput.scrollTop = scrollTop;
     }
 
     function typeDemoText(text, length, delay = 45) {
       commentInput.value = text.slice(0, length);
       commentInput.setSelectionRange(length, length);
       syncComposer();
-      if (commentInput.classList.contains('is-scrollable')) {
-        commentInput.scrollTop = commentInput.scrollHeight;
-      }
+      commentInput.scrollTop = commentInput.scrollHeight;
       typingTimer = length < text.length
         ? setTimeout(() => typeDemoText(text, length + 1, delay), delay)
         : undefined;
@@ -667,6 +742,8 @@
     });
 
     syncComposer();
+    const screenResizeObserver = new ResizeObserver(syncComposer);
+    screenResizeObserver.observe(prototypeScreen);
 
     // Keep the text field focused when the variant is picked with a pointer.
     variantSwitch.addEventListener('pointerdown', (event) => {
