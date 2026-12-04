@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мобильный прототип</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px minmax(128px, 1fr);
+      align-items: center;
+      background: #f2f3f5;
+      font-family: Roboto, Arial, sans-serif;
+    }
+
+    .mobile-prototype {
+      --comments-image: url("assets/vc-mobile-comments/Комменты.png");
+      --comments-header-height: 100px;
+      --comments-nav-height: 44px;
+      grid-column: 2;
+      position: relative;
+      width: 360px;
+      height: 800px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .comments-header {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 1;
+      height: var(--comments-header-height);
+      background: #fff var(--comments-image) center top / 100% auto no-repeat;
+    }
+
+    .comments-feed {
+      position: absolute;
+      inset: var(--comments-header-height) 0 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      overflow-anchor: none;
+      scrollbar-width: none;
+    }
+
+    .comments-feed::-webkit-scrollbar {
+      display: none;
+    }
+
+    .comments-feed::after {
+      content: "";
+      display: block;
+      height: calc(var(--input-layer-height, 390px) + var(--comments-nav-height) + 8px);
+    }
+
+    .comments-image {
+      height: calc(614px - var(--comments-header-height));
+      background: var(--comments-image) center calc(-1 * var(--comments-header-height)) / 100% auto no-repeat;
+    }
+
+    .input-layer {
+      position: absolute;
+      inset: auto 0 0;
+      z-index: 2;
+    }
+
+    .comments-navigation {
+      position: absolute;
+      inset: auto 16px 100%;
+      display: grid;
+      height: var(--comments-nav-height);
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .new-comments-badge,
+    .comments-down {
+      border-radius: 100px;
+      background: rgb(255 255 255 / 50%);
+      box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 10%);
+      backdrop-filter: blur(10px);
+    }
+
+    .new-comments-badge {
+      grid-area: 1 / 1;
+      justify-self: center;
+      display: flex;
+      justify-content: center;
+      width: 113px;
+      height: 100%;
+      color: #000;
+      font: 400 17px/24px Roboto, Arial, sans-serif;
+    }
+
+    .new-comments-count {
+      display: grid;
+      place-items: center;
+      flex: 1;
+      padding-inline-start: 8px;
+      white-space: nowrap;
+    }
+
+    .new-comments-close {
+      display: grid;
+      width: 28px;
+      place-items: center;
+      flex: none;
+    }
+
+    .comments-down {
+      position: absolute;
+      right: var(--composer-side-padding);
+      bottom: 100%;
+      display: grid;
+      width: var(--comments-nav-height);
+      height: var(--comments-nav-height);
+      place-items: center;
+      pointer-events: none;
+    }
+
+    .composer[data-layout="quick"] .comments-down {
+      bottom: calc(var(--composer-block-padding) + var(--quick-send-size) + 8px);
+    }
+
+    .keyboard {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .keyboard:focus-visible {
+      outline: 2px solid #0b5dd7;
+      outline-offset: -2px;
+    }
+
+    .keyboard img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .composer {
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --composer-block-padding: 8px;
+      --composer-side-padding: 16px;
+      --quick-send-size: 44px;
+      --comment-block-padding: 10px;
+      --comment-footer-height: 0px;
+      --attachment-preview-size: 60px;
+      --attachment-close-offset: 6px;
+      --attachment-row-height: calc(var(--attachment-preview-size) + var(--attachment-close-offset));
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: center;
+      padding: var(--composer-block-padding) var(--composer-side-padding);
+      background: linear-gradient(transparent, #fff);
+    }
+
+    .comment-box {
+      --comment-start-padding: 12px;
+      --comment-end-padding: 16px;
+      --inline-end-padding: var(--comment-end-padding);
+      --comment-gap: 8px;
+      box-sizing: border-box;
+      grid-area: 1 / 1;
+      position: relative;
+      height: calc(var(--comment-input-height, 24px) + 2 * var(--comment-block-padding) + var(--comment-footer-height));
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: minmax(0, 1fr) var(--comment-footer-height);
+      align-items: end;
+      column-gap: var(--comment-gap);
+      padding: var(--comment-block-padding) var(--inline-end-padding) var(--comment-block-padding) var(--comment-start-padding);
+      border-radius: 28px;
+      background: rgb(255 255 255 / 50%);
+      box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 10%);
+      backdrop-filter: blur(20px);
+      transition: height 180ms var(--ease-out), grid-template-rows 180ms var(--ease-out),
+        margin-right 180ms var(--ease-out), padding-right 180ms var(--ease-out);
+    }
+
+    .composer[data-layout="quick"].has-draft .comment-box {
+      margin-right: 52px;
+    }
+
+    .composer.is-at-limit {
+      --comment-block-padding: 0px;
+    }
+
+    .composer.is-at-limit .comment-box {
+      border-radius: 20px;
+    }
+
+    .comment-input {
+      box-sizing: border-box;
+      grid-area: 1 / 1;
+      min-width: 0;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      outline: 0;
+      resize: none;
+      overflow-y: hidden;
+      background: transparent;
+      color: #000;
+      caret-color: #0b5dd7;
+      font: 400 17px/24px Roboto, Arial, sans-serif;
+    }
+
+    .inline-wrap-measure {
+      position: absolute;
+      grid-area: auto;
+      inset: 0 auto auto 0;
+      width: calc(100% - var(--comment-start-padding) - var(--inline-end-padding) - var(--comment-gap) - 52px);
+      height: 24px;
+      visibility: hidden;
+    }
+
+    .comment-input.is-scrollable {
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+
+    .comment-input::-webkit-scrollbar {
+      display: none;
+    }
+
+    .comment-input::placeholder {
+      color: #555;
+    }
+
+    .comment-actions {
+      grid-area: 1 / 2;
+      display: flex;
+      gap: 12px;
+      margin-bottom: calc(12px - var(--comment-block-padding));
+    }
+
+    .composer.has-action-row {
+      --comment-footer-height: 32px;
+    }
+
+    .composer[data-layout="compact"].has-action-row {
+      --comment-footer-height: calc(var(--compact-send-size) + var(--compact-send-inset));
+    }
+
+    .composer.has-attachment.has-action-row {
+      --comment-footer-height: var(--attachment-row-height);
+    }
+
+    .composer.has-action-row .comment-box {
+      padding-right: var(--comment-end-padding);
+    }
+
+    .composer.has-action-row .comment-input:not(.inline-wrap-measure) {
+      grid-column: 1 / -1;
+    }
+
+    .composer.has-action-row .comment-actions {
+      grid-area: 2 / 1;
+      justify-self: start;
+    }
+
+    .comment-actions[hidden],
+    .comment-attachment[hidden] {
+      display: none;
+    }
+
+    .comment-attachment {
+      grid-area: 2 / 1;
+      justify-self: start;
+      position: relative;
+      width: var(--attachment-row-height);
+      height: 100%;
+      max-height: var(--attachment-row-height);
+      overflow: clip;
+    }
+
+    .attachment-media {
+      display: block;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: var(--attachment-preview-size);
+      height: var(--attachment-preview-size);
+      border-radius: 16px;
+      object-fit: cover;
+    }
+
+    .attachment-remove {
+      position: absolute;
+      right: 0;
+      bottom: calc(var(--attachment-row-height) - 24px);
+      display: grid;
+      width: 24px;
+      height: 24px;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: #000;
+      cursor: pointer;
+    }
+
+    .comment-action {
+      display: grid;
+      flex: none;
+      width: 20px;
+      height: 20px;
+      place-items: center;
+    }
+
+    .attachment-actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      width: 52px;
+      transition: width 180ms var(--ease-out);
+    }
+
+    .attachment-shortcuts,
+    .attachment-plus {
+      grid-area: 1 / 1;
+      justify-self: end;
+      transition: opacity 125ms var(--ease-out);
+    }
+
+    .attachment-shortcuts {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      width: 100%;
+      overflow: clip;
+    }
+
+    .attachment-trigger {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .attachment-plus {
+      position: relative;
+    }
+
+    .attachment-plus:disabled,
+    .composer.has-draft .attachment-shortcuts,
+    .attachment-trigger img {
+      pointer-events: none;
+    }
+
+    .attachment-plus:not(:disabled)::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+
+    .attachment-plus,
+    .composer.has-draft .attachment-shortcuts {
+      opacity: 0;
+    }
+
+    .composer.has-draft .attachment-actions {
+      width: 20px;
+    }
+
+    .composer.has-draft .attachment-plus {
+      opacity: 1;
+      transition-delay: 40ms;
+    }
+
+    .send-button {
+      grid-area: 1 / 1;
+      align-self: end;
+      justify-self: end;
+      z-index: 1;
+      display: grid;
+      width: var(--quick-send-size);
+      height: var(--quick-send-size);
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: #0b5dd7;
+      box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 10%);
+      cursor: pointer;
+      opacity: 0;
+      transform: translateX(10px) scale(0.9);
+      transition: opacity 125ms var(--ease-out), transform 150ms var(--ease-out);
+    }
+
+    .send-button:disabled {
+      pointer-events: none;
+    }
+
+    .composer:is(.has-draft, .has-attachment) .send-button {
+      opacity: 1;
+      transform: none;
+      transition-duration: 150ms, 200ms;
+      transition-delay: 40ms;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .comment-box,
+      .attachment-actions {
+        transition: none;
+      }
+
+      .send-button {
+        transform: none;
+        transition-property: opacity;
+      }
+
+      .composer:is(.has-draft, .has-attachment) .send-button {
+        transition-delay: 0s;
+      }
+    }
+
+    .send-arrow-compact {
+      display: none;
+    }
+
+    .composer[data-layout="compact"] {
+      --compact-send-size: 34px;
+      --compact-send-inset: 5px;
+    }
+
+    .composer[data-layout="compact"].has-draft .comment-box {
+      --inline-end-padding: 51px;
+    }
+
+    .composer[data-layout="compact"] .send-button {
+      width: var(--compact-send-size);
+      height: var(--compact-send-size);
+      margin-right: var(--compact-send-inset);
+      margin-bottom: var(--compact-send-inset);
+    }
+
+    .composer[data-layout="compact"] .send-arrow-quick {
+      display: none;
+    }
+
+    .composer[data-layout="compact"] .send-arrow-compact {
+      display: block;
+    }
+
+    .variant-switch {
+      grid-column: 3;
+      justify-self: start;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-left: 16px;
+      padding: 4px;
+      border: 1px solid #d6d9de;
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .variant-switch button {
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #25272a;
+      font: 500 14px/18px Roboto, Arial, sans-serif;
+      cursor: pointer;
+    }
+
+    .variant-switch button[aria-pressed="true"] {
+      background: #e8f0fd;
+      color: #094eb5;
+    }
+  </style>
+</head>
+<body>
+  <main class="mobile-prototype" aria-label="Мобильный прототип экрана комментариев">
+    <div class="comments-header" aria-hidden="true"></div>
+    <div class="comments-feed" role="region" aria-label="Лента комментариев" tabindex="0">
+      <div class="comments-image" aria-hidden="true"></div>
+    </div>
+    <div class="input-layer">
+      <div class="comments-navigation" aria-hidden="true">
+        <div class="new-comments-badge">
+          <span class="new-comments-count">4 новых</span>
+          <span class="new-comments-close">
+            <img src="assets/vc-mobile-comments/new-comments-close.svg" width="16" height="16" alt="">
+          </span>
+        </div>
+      </div>
+      <div class="composer" data-variant="1" data-layout="quick">
+        <div class="comment-box">
+          <textarea class="comment-input" rows="1" placeholder="Комментарий" aria-label="Комментарий" autocomplete="off" inputmode="none"></textarea>
+          <textarea class="comment-input inline-wrap-measure" rows="1" tabindex="-1" aria-hidden="true" readonly></textarea>
+          <div class="comment-actions">
+            <span class="comment-action"><img src="assets/vc-mobile-comments/mention.svg" alt=""></span>
+            <div class="attachment-actions">
+              <div class="attachment-shortcuts">
+                <button class="comment-action attachment-trigger" type="button" aria-label="Добавить вложение через GIF">
+                  <img src="assets/vc-mobile-comments/gif.svg" alt="">
+                </button>
+                <button class="comment-action attachment-trigger" type="button" aria-label="Прикрепить изображение">
+                  <img src="assets/vc-mobile-comments/photo.svg" alt="">
+                </button>
+              </div>
+              <button class="comment-action attachment-trigger attachment-plus" type="button" aria-label="Добавить вложение" disabled>
+                <img src="assets/vc-mobile-comments/plus.svg" alt="">
+              </button>
+            </div>
+          </div>
+          <div class="comment-attachment" hidden>
+            <img class="attachment-media" src="assets/vc-mobile-comments/attachment.png" width="60" height="60" alt="Прикреплённое изображение">
+            <button class="attachment-remove" type="button" aria-label="Удалить вложение">
+              <img src="assets/vc-mobile-comments/attachment-close.svg" width="16" height="16" alt="">
+            </button>
+          </div>
+        </div>
+        <button class="send-button" type="button" aria-label="Отправить комментарий" disabled>
+          <img class="send-arrow-quick" src="assets/vc-mobile-comments/send-24.svg" alt="">
+          <img class="send-arrow-compact" src="assets/vc-mobile-comments/send-20.svg" alt="">
+        </button>
+        <span class="comments-down" aria-hidden="true">
+          <img src="assets/vc-mobile-comments/comments-down.svg" width="24" height="24" alt="">
+        </span>
+      </div>
+      <button class="keyboard" type="button" aria-label="Имитировать ввод комментария">
+        <img src="assets/vc-mobile-comments/Keyboard.png" width="720" height="660" alt="" draggable="false">
+      </button>
+    </div>
+  </main>
+  <div class="variant-switch" role="group" aria-label="Вариант поля комментария">
+    <button type="button" data-variant="1" data-layout="quick" aria-pressed="true">Вариант 1</button>
+    <button type="button" data-variant="2" data-layout="compact" aria-pressed="false">Вариант 2</button>
+    <button type="button" data-variant="3" data-layout="quick" data-stack-actions aria-pressed="false">Вариант 3</button>
+    <button type="button" data-variant="4" data-layout="compact" data-stack-actions aria-pressed="false">Вариант 4</button>
+  </div>
+  <script>
+    const commentsFeed = document.querySelector('.comments-feed');
+    const inputLayer = document.querySelector('.input-layer');
+    const composer = document.querySelector('.composer');
+    const commentInput = document.querySelector('.comment-input');
+    const sendButton = document.querySelector('.send-button');
+    const inlineWrapMeasure = document.querySelector('.inline-wrap-measure');
+    const commentActions = document.querySelector('.comment-actions');
+    const attachmentPreview = document.querySelector('.comment-attachment');
+    const attachButton = document.querySelector('.attachment-plus');
+    const attachmentShortcuts = document.querySelectorAll('.attachment-shortcuts button');
+    const removeAttachmentButton = document.querySelector('.attachment-remove');
+    const keyboard = document.querySelector('.keyboard');
+    const variantSwitch = document.querySelector('.variant-switch');
+    const variantButtons = variantSwitch.querySelectorAll('button');
+    const demoGreeting = 'Медведи';
+    const demoComment = `${demoGreeting}. Свёкла. «Бэттлстар Галактика».`;
+    const demoLongComment = `${demoComment} Джим надел очки Дуайта, а Пэм изо всех сил делает вид, что работает. `
+      + 'Пока они делят должность помощника регионального менеджера, степлер снова отправляется в желе.';
+    const demoWideComment = `${demoLongComment} Майкл собирает всех в переговорке, чтобы объявить расследование. `
+      + 'Кевин спрашивает, можно ли съесть вещественное доказательство. На этом совещание заканчивается.';
+    const lineHeight = 24;
+    const maxInputHeight = lineHeight * 10;
+    let hasAttachment = false;
+    let typingTimer;
+
+    const commentsResizeObserver = new ResizeObserver(() => {
+      commentsFeed.style.setProperty('--input-layer-height', `${inputLayer.offsetHeight}px`);
+    });
+    commentsResizeObserver.observe(inputLayer);
+
+    function syncComposer() {
+      const hasDraft = commentInput.value.trim().length > 0;
+      const canMoveActions = composer.hasAttribute('data-stack-actions');
+      composer.classList.toggle('has-draft', hasDraft);
+      composer.classList.toggle('has-attachment', hasAttachment);
+      sendButton.disabled = !hasDraft && !hasAttachment;
+      commentActions.hidden = hasAttachment;
+      attachmentPreview.hidden = !hasAttachment;
+      attachButton.disabled = !hasDraft || hasAttachment;
+      for (const shortcut of attachmentShortcuts) {
+        shortcut.disabled = hasDraft || hasAttachment;
+      }
+
+      // Keep the wrap threshold at the inline width, even after the controls move below.
+      if (canMoveActions) inlineWrapMeasure.value = commentInput.value;
+      const hasActionRow = hasAttachment || (canMoveActions && hasDraft && inlineWrapMeasure.scrollHeight > lineHeight);
+      composer.classList.toggle('has-action-row', hasActionRow);
+
+      const scrollTop = commentInput.scrollTop;
+      // Measure from one line at full width so the field can shrink again.
+      commentInput.style.height = `${lineHeight}px`;
+      commentInput.style.overflowY = 'hidden';
+      const minHeight = hasActionRow ? 2 * lineHeight : lineHeight;
+      const textHeight = Math.max(minHeight, commentInput.scrollHeight);
+      commentInput.style.removeProperty('height');
+      commentInput.style.removeProperty('overflow-y');
+
+      composer.style.setProperty('--comment-input-height', `${Math.min(textHeight, maxInputHeight)}px`);
+      composer.classList.toggle('is-at-limit', textHeight >= maxInputHeight);
+      const isScrollable = textHeight > maxInputHeight;
+      commentInput.classList.toggle('is-scrollable', isScrollable);
+      if (isScrollable) commentInput.scrollTop = scrollTop;
+    }
+
+    function typeDemoText(text, length, delay = 45) {
+      commentInput.value = text.slice(0, length);
+      commentInput.setSelectionRange(length, length);
+      syncComposer();
+      if (commentInput.classList.contains('is-scrollable')) {
+        commentInput.scrollTop = commentInput.scrollHeight;
+      }
+      typingTimer = length < text.length
+        ? setTimeout(() => typeDemoText(text, length + 1, delay), delay)
+        : undefined;
+    }
+
+    function stopDemoTyping() {
+      clearTimeout(typingTimer);
+      typingTimer = undefined;
+    }
+
+    function setAttachment(attached) {
+      hasAttachment = attached;
+      syncComposer();
+      commentInput.focus({ preventScroll: true });
+    }
+
+    for (const button of [attachButton, ...attachmentShortcuts]) {
+      button.addEventListener('click', () => setAttachment(true));
+    }
+    removeAttachmentButton.addEventListener('click', () => setAttachment(false));
+
+    sendButton.addEventListener('click', () => {
+      stopDemoTyping();
+      commentInput.value = '';
+      syncComposer();
+      commentInput.focus({ preventScroll: true });
+    });
+
+    commentInput.addEventListener('input', () => {
+      stopDemoTyping();
+      syncComposer();
+    });
+
+    keyboard.addEventListener('click', () => {
+      commentInput.focus({ preventScroll: true });
+      if (typingTimer !== undefined) return;
+
+      if (!commentInput.value.trim()) {
+        typeDemoText(demoGreeting, 1);
+      } else if (commentInput.value === demoGreeting) {
+        typeDemoText(demoComment, demoGreeting.length + 1);
+      } else if (commentInput.value === demoComment) {
+        const canMoveActions = composer.hasAttribute('data-stack-actions');
+        const longComment = canMoveActions ? demoWideComment : demoLongComment;
+        typeDemoText(longComment, demoComment.length + 1, canMoveActions ? 12 : 18);
+      }
+    });
+
+    composer.addEventListener('transitionend', (event) => {
+      if (['margin-right', 'padding-right', 'width'].includes(event.propertyName)) syncComposer();
+    });
+
+    syncComposer();
+
+    // Keep the text field focused when the variant is picked with a pointer.
+    variantSwitch.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('button') && document.activeElement === commentInput) {
+        event.preventDefault();
+      }
+    });
+
+    variantSwitch.addEventListener('click', (event) => {
+      const selectedButton = event.target.closest('button');
+      if (!selectedButton || selectedButton.dataset.variant === composer.dataset.variant) return;
+
+      stopDemoTyping();
+      composer.dataset.variant = selectedButton.dataset.variant;
+      composer.dataset.layout = selectedButton.dataset.layout;
+      composer.toggleAttribute('data-stack-actions', selectedButton.hasAttribute('data-stack-actions'));
+      commentInput.value = '';
+      hasAttachment = false;
+      syncComposer();
+      for (const button of variantButtons) {
+        button.setAttribute('aria-pressed', String(button === selectedButton));
+      }
+    });
+  </script>
+</body>
+</html>
